@@ -1,0 +1,3 @@
+Use this connection string in your application:
+DONT USE THIS: mongodb+srv://bishtshivam818_db_user:761@4oOi65@cluster0.mxbljbc.mongodb.net/
+USE THIS: mongodb+srv://bishtshivam818_db_user:761@4oOi65@cluster0.srkinsd.mongodb.net/
