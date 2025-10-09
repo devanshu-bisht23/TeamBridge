@@ -31,7 +31,9 @@ app.get("/",(req,res)=>{
 
 })
 
-//-------------------------------------
+//------------------------------------- 
+
+//way to store stuff in databse 
 
 const storage = multer.diskStorage({
     destination: './upload/images',
@@ -106,9 +108,116 @@ const Student = mongoose.model("Student", {
   }
 })
 
+// ---------------------------------------------------------------------
+
+// Send connection request (senderID and recieverID)
+
+app.post("/connection/send", async (req, res) => {
+  try {
+    const { senderId, receiverId } = req.body;
+
+    const existing = await Connection.findOne({ senderId, receiverId });
+
+    if (existing) {
+      return res.status(400).json({ message: "Request already sent" });
+    }
+
+    const connection = new Connection({ senderId, receiverId });
+    await connection.save();
+    res.json({ success: true, message: "Connection request sent" });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+
+// accept request (id is inside the cluster, inside the connection named database folder)
+
+app.post("/connection/accept", async (req, res) => {
+  try {
+    const { requestId } = req.body;
+
+    await Connection.findByIdAndUpdate(requestId, { status: "accepted" });
+    res.json({ success: true, message: "Connection accepted" });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// check if two peeps are connected for TESTING ONLY USING POSTMAN!!!!!!!
+app.get("/connection/status/:userId/:targetId", async (req, res) => {
+  try {
+    const { userId, targetId } = req.params;
+    const connection = await Connection.findOne({
+      $or: [
+        { senderId: userId, receiverId: targetId, status: "accepted" },
+        { senderId: targetId, receiverId: userId, status: "accepted" }
+      ]
+    });
+
+    res.json({ connected: !!connection });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+
+// connection betweeen two students schema
+const Connection = mongoose.model("Connection", {
+  senderId: { 
+    type: mongoose.Schema.Types.ObjectId, //id of sending student
+    ref: "Student",
+    required: true 
+  },
+  receiverId: { 
+    type: mongoose.Schema.Types.ObjectId, //id of recieveing student
+    ref: "Student",
+    required: true
+  },
+  status: {
+    type: String,
+    enum: ["pending", "accepted", "rejected"], // enumeration, only the specific values can be there 
+    default: "pending"
+  },
+  date: {
+    type: Date,
+    default: Date.now
+  }
+});
+
+// USE IN APP TO SEE EACH STUDENT PROFILE (PRIVATE/PUBLIC INFO)
+app.get("/student/:id/:viewerId", async (req, res) => {
+  try {
+    
+    const { id, viewerId } = req.params;
+
+    const student = await Student.findById(id).lean();
+    if (!student) return res.status(404).json({ message: "Student not found" });
+
+    // Check if viewer is connected
+    const connection = await Connection.findOne({
+      $or: [
+        { senderId: id, receiverId: viewerId, status: "accepted" },
+        { senderId: viewerId, receiverId: id, status: "accepted" }
+      ]
+    });
+
+    // Hide private info if not connected, dont show phone number
+    if (!connection) {
+      delete student.phone;
+    }
+
+    res.json(student);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+
+// --------------------------------------------------------------------------------
 
 app.post('/addstudent', async(req,res)=>{ // create student and upload in database
-
+ 
     const student = new Student({
         no: req.body.no,
         studentId: req.body.studentId,
@@ -132,6 +241,9 @@ app.post('/addstudent', async(req,res)=>{ // create student and upload in databa
     })
      
 })
+
+
+// app.post('/')
 
 app.listen(port,(errorrr)=>{
     if(!errorrr){
